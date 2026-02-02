@@ -91,15 +91,12 @@ export class UserDonationReceiptController {
       await UserDonationReceiptController.ngoProductRepository.save(ngoProduct);
 
       let itemValue = 0;
-      const supplierProducts = await supplierProductRepository.repository.find({
-        where: { product: { uuid: product.uuid } }
-      });
 
-      if (supplierProducts.length > 0) {
-        const sumPrices = supplierProducts.reduce((sum: number, sp: any) => sum + Number(sp.price), 0);
-        const avgPrice = sumPrices / supplierProducts.length;
-        itemValue = avgPrice * qty;
+      // Direct Backing: Use the specific price from the reserved offer
+      if (ngoProduct.supplierProduct) {
+        itemValue = Number(ngoProduct.supplierProduct.price) * qty;
       }
+
 
       totalDonationValue += itemValue;
 

@@ -2,6 +2,7 @@ import { Entity, Unique, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn }
 
 import { NGO } from './NGO';
 import { Product } from './Product';
+import { SupplierProduct } from './SupplierProduct';
 
 @Entity('ngo_products')
 export class NGOProduct {
@@ -10,6 +11,10 @@ export class NGOProduct {
 
   @ManyToOne(() => NGO, ngo => ngo.products)
   ngo!: NGO;
+
+  @ManyToOne(() => SupplierProduct, { nullable: true }) // Nullable for legacy support or if generic needed
+  @JoinColumn({ name: 'supplier_product_id' })
+  supplierProduct!: SupplierProduct;
 
   @ManyToOne(() => Product)
   @JoinColumn({

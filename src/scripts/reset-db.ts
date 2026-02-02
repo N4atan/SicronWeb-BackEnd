@@ -8,6 +8,7 @@ import { NGOProduct } from "../entities/NGOProduct";
 import { SupplierProduct } from "../entities/SupplierProduct";
 import { Product } from "../entities/Product";
 import { UserDonationReceipt } from "../entities/UserDonationReceipt";
+import { UserDonationItem } from "../entities/UserDonationItem";
 
 dotenv.config();
 
@@ -28,7 +29,7 @@ async function resetDatabase() {
             database: DB_NAME,
             synchronize: false, // IMPORTANTE: False para não tentar migrar agora
             logging: false,
-            entities: [User, NGO, Supplier, SupplierPaymentReceipt, SupplierProduct, Product, NGOProduct, UserDonationReceipt]
+            entities: [User, NGO, Supplier, SupplierPaymentReceipt, SupplierProduct, Product, NGOProduct, UserDonationReceipt, UserDonationItem]
         });
 
         await ResetDataSource.initialize();

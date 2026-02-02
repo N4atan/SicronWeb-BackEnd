@@ -29,4 +29,10 @@ router.delete(
   NGOProductController.delete
 )
 
+router.get(
+  '/supplier/:supplierUuid',
+  authenticateUser(true), // Open to all authenticated users for now
+  NGOProductController.listBySupplier
+)
+
 export default router

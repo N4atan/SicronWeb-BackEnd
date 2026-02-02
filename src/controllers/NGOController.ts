@@ -79,7 +79,8 @@ export class NGOController {
     const ngo = await NGOController.ngoRepository.findByUUIDWithRelations(uuid, [
       'products',
       'products.product',
-      'products.product.supplierProducts'
+      'products.supplierProduct',
+      // 'products.product.supplierProducts' // Legacy not needed anymore? Keeping effectively for now if needed.
     ]);
 
     return res.status(200).json(ngo);

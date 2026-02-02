@@ -29,7 +29,7 @@ export class NGOProductRepository {
         product: { uuid: product.uuid },
         active: true
       },
-      relations: ['ngo', 'product']
+      relations: ['ngo', 'product', 'supplierProduct']
     });
   }
 
@@ -39,7 +39,7 @@ export class NGOProductRepository {
         ngo: { uuid: ngo.uuid },
         active: true
       },
-      relations: ['product']
+      relations: ['product', 'supplierProduct']
     });
   }
 
@@ -62,5 +62,16 @@ export class NGOProductRepository {
 
   public async removeById(id: number): Promise<void> {
     await this.repository.delete(id);
+  }
+
+  public async findForSupplier(supplierUuid: string): Promise<NGOProduct[]> {
+    return await this.repository.find({
+      where: {
+        supplierProduct: {
+          supplier: { uuid: supplierUuid }
+        }
+      },
+      relations: ['product', 'ngo', 'supplierProduct']
+    });
   }
 }

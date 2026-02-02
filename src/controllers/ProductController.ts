@@ -40,7 +40,7 @@ export class ProductController {
 
         const list = await ProductController.productRepository.findAll({
             where: filters,
-            relations: ['supplierProducts']
+            relations: ['supplierProducts', 'supplierProducts.supplier']
         })
         return res.status(200).json({ products: list })
     }
