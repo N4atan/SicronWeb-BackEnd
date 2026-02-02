@@ -4,7 +4,6 @@ import { NGO } from './NGO';
 import { Product } from './Product';
 
 @Entity('ngo_products')
-@Unique(['ngo', 'product'])
 export class NGOProduct {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -24,6 +23,9 @@ export class NGOProduct {
 
   @Column('int', { default: 0 })
   public collected_quantity!: number;
+
+  @Column({ default: true })
+  active!: boolean;
 
   @Column({ nullable: true })
   notes?: string;

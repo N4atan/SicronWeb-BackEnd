@@ -26,7 +26,8 @@ export class NGOProductRepository {
     return await this.repository.findOne({
       where: {
         ngo: { uuid: ngo.uuid },
-        product: { uuid: product.uuid }
+        product: { uuid: product.uuid },
+        active: true
       },
       relations: ['ngo', 'product']
     });
@@ -34,7 +35,10 @@ export class NGOProductRepository {
 
   public async listByNGO(ngo: NGO): Promise<NGOProduct[]> {
     return await this.repository.find({
-      where: { ngo: { uuid: ngo.uuid } },
+      where: {
+        ngo: { uuid: ngo.uuid },
+        active: true
+      },
       relations: ['product']
     });
   }

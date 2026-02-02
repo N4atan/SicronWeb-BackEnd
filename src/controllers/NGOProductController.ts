@@ -24,16 +24,20 @@ export class NGOProductController {
         if (!product)
             return res.status(404).json({ message: 'Produto não encontrado' })
 
+        // Procura por campanha ATIVA (pois o repository.find agora filtra active: true)
         const exists = await NGOProductController.ngoProductRepository.find(req.ngo!, product);
 
-        if (exists)
-            return res.status(409).json({ message: 'Produto já registrado nesta ONG' })
+        if (exists) {
+            // Se já existe uma campanha ATIVA, retornamos Erro 409.
+            return res.status(409).json({ message: 'Já existe uma campanha ativa para este produto. Encerre-a antes de criar uma nova.' });
+        }
 
         const ngoProduct = new NGOProduct({
             ngo: req.ngo!,
             product,
             quantity,
-            notes
+            notes,
+            active: true
         })
 
         const created = await NGOProductController.ngoProductRepository.createAndSave(ngoProduct)
@@ -57,7 +61,11 @@ export class NGOProductController {
 
     static async delete(req: Request, res: Response): Promise<Response> {
 
-        await NGOProductController.ngoProductRepository.removeById(req.ngoProduct!.id)
+        // Soft Delete: Apenas desativa a campanha para manter histórico
+        const product = req.ngoProduct!;
+        product.active = false;
+        await NGOProductController.ngoProductRepository.save(product);
+
         return res.status(204).end()
     }
 }

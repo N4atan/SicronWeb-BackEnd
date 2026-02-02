@@ -9,6 +9,7 @@ import { NGORepository } from '../repositories/NGORepository'
 import { ProductRepository } from '../repositories/ProductRepository'
 import { NGOProductRepository } from '../repositories/NGOProductRepository'
 import { NGOProductController } from './NGOProductController'
+import { SupplierProductRepository } from '../repositories/SupplierProductRepository'
 
 export class UserDonationReceiptController {
   private static receiptRepository = new UserDonationReceiptRepository()
@@ -30,18 +31,9 @@ export class UserDonationReceiptController {
     if (!ngo)
       return res.status(404).json({ message: 'ONG não encontrada' });
 
-    // 1. Create the Receipt (Header)
-    const receipt = new UserDonationReceipt({
-      user: req.user!,
-      ngo,
-      fileUrl,
-      amount: 0
-    });
-
-    const savedReceipt = await UserDonationReceiptController.receiptRepository.createAndSave(receipt);
-
-    // 2. Process Items
-    const donationItems = [];
+    // 1. Validate All Items First
+    const validItems: any[] = [];
+    const supplierProductRepository = new SupplierProductRepository();
 
     for (const item of items) {
       const { product_uuid, quantity } = item;
@@ -50,46 +42,83 @@ export class UserDonationReceiptController {
       if (!product_uuid || isNaN(qty) || qty <= 0) continue;
 
       const product = await UserDonationReceiptController.productRepository.findByUUID(product_uuid);
-      if (!product) continue;
-
-      // Update NGO Collected Quantity
-      const ngoProduct = await UserDonationReceiptController.ngoProductRepository.find(ngo, product);
-      if (ngoProduct) {
-        if (ngoProduct.collected_quantity + qty > ngoProduct.quantity) {
-          // Rollback logic would be needed if not using transactions, but for now we error out before saving anything if possible
-          // ideally we should validate all before saving receipt.
-          // Since we saved receipt (header), we should technically delete it if we fail here, OR better: move receipt save to after validation.
-          // For now, let's keep it simple: throw error, and manual cleanup or let generic error handler deal (though receipt is already in DB).
-          // To be safer: Validate all items first.
-
-          return res.status(400).json({
-            message: `Quantidade excede a meta para o produto: ${product.name}. Restam apenas ${ngoProduct.quantity - ngoProduct.collected_quantity}.`
-          });
-        }
-        ngoProduct.collected_quantity += qty;
-        await UserDonationReceiptController.ngoProductRepository.save(ngoProduct);
+      if (!product) {
+        return res.status(404).json({ message: `Produto não encontrado: ${product_uuid}` });
       }
 
-      // Create Donation Item Linked to Receipt
+      const ngoProduct = await UserDonationReceiptController.ngoProductRepository.find(ngo, product);
+
+      if (!ngoProduct) {
+        return res.status(400).json({ message: `A ONG não está solicitando o produto: ${product.name}` });
+      }
+
+      if (ngoProduct.collected_quantity + qty > ngoProduct.quantity) {
+        const remaining = ngoProduct.quantity - ngoProduct.collected_quantity;
+        return res.status(400).json({
+          message: `Quantidade excede a meta para o produto: ${product.name}. Restam apenas ${remaining}.`
+        });
+      }
+
+      validItems.push({ product, ngoProduct, qty });
+    }
+
+    if (validItems.length === 0) {
+      return res.status(400).json({ message: "Nenhum item válido para doação." });
+    }
+
+    // 2. Create Receipt & Process Items
+    const receipt = new UserDonationReceipt({
+      user: req.user!,
+      ngo,
+      fileUrl,
+      amount: 0
+    });
+
+    const savedReceipt = await UserDonationReceiptController.receiptRepository.createAndSave(receipt);
+    const donationItems = [];
+    let totalDonationValue = 0;
+
+    for (const validItem of validItems) {
+      const { product, ngoProduct, qty } = validItem;
+
+      ngoProduct.collected_quantity += qty;
+
+      // Auto-Close Campaign if Goal Met
+      if (ngoProduct.collected_quantity >= ngoProduct.quantity) {
+        ngoProduct.active = false;
+      }
+
+      await UserDonationReceiptController.ngoProductRepository.save(ngoProduct);
+
+      let itemValue = 0;
+      const supplierProducts = await supplierProductRepository.repository.find({
+        where: { product: { uuid: product.uuid } }
+      });
+
+      if (supplierProducts.length > 0) {
+        const sumPrices = supplierProducts.reduce((sum: number, sp: any) => sum + Number(sp.price), 0);
+        const avgPrice = sumPrices / supplierProducts.length;
+        itemValue = avgPrice * qty;
+      }
+
+      totalDonationValue += itemValue;
+
       const donationItem = new UserDonationItem({
         product: product,
         quantity: qty,
         donationReceipt: savedReceipt
       });
 
-      // We'll save using a repository directly or rely on cascade if we added items to receipt before save.
-      // Since we already saved receipt, let's just save items. 
-      // Note: We need a UserDonationItemRepository or generic repo. 
-      // For simplicity, let's use the connection/manager or standard repository pattern if available.
-      // Assuming we can use AppDataSource or similar, but avoiding new imports if possible.
-      // Let's use the cascade update via receipt if possible, or save item directly.
-      // To save item directly we need its repo. Let's add it via property in next step if needed,
-      // OR simpler: append to receipt.items and save receipt again (cascade).
-
       donationItems.push(donationItem);
     }
 
     savedReceipt.items = donationItems;
+    savedReceipt.amount = totalDonationValue;
+
+    if (ngo.wallet === undefined) ngo.wallet = 0;
+    ngo.wallet = Number(ngo.wallet) + totalDonationValue;
+
+    await UserDonationReceiptController.ngoRepository.save(ngo);
     await UserDonationReceiptController.receiptRepository.save(savedReceipt);
 
     return res.status(201).location(`/donations/${savedReceipt.uuid}`).send();
