@@ -5,6 +5,7 @@ import { Product } from './Product';
 import { SupplierProduct } from './SupplierProduct';
 
 @Entity('ngo_products')
+@Unique(['ngo', 'product'])
 export class NGOProduct {
   @PrimaryGeneratedColumn()
   id!: number;
