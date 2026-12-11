@@ -2,7 +2,7 @@ import { Request, Response } from 'express'
 
 import { Supplier } from '../entities/Supplier'
 import { UserRole } from '../entities/User'
-import { ApprovalStatus } from "../entities/ApprovalStatus";
+import { ApprovalStatus, parseApprovalStatus } from "../entities/ApprovalStatus";
 
 import { SupplierRepository } from '../repositories/SupplierRepository'
 import { UserRepository } from '../repositories/UserRepository'
@@ -66,7 +66,12 @@ export class SupplierController {
     if (companyName) filters.companyName = String(companyName)
     if (tradeName) filters.tradeName = String(tradeName)
     if (cnpj) filters.cnpj = String(cnpj)
-    if (status) filters.status = String(status).toUpperCase() as ApprovalStatus
+    if (status) {
+      const parsedStatus = parseApprovalStatus(status)
+      if (!parsedStatus)
+        return res.status(400).json({ message: 'Status inválido. Use: pending, approved ou rejected' })
+      filters.status = parsedStatus
+    }
     if (manager_uuid) filters.manager = { uuid: String(manager_uuid) }
 
     const list = await SupplierController.supplierRepository.findAll({
@@ -140,6 +145,11 @@ export class SupplierController {
       manager_uuid
     } = req.body
 
+    // Valida antes de alterar qualquer coisa, para não salvar o fornecedor pela metade.
+    const parsedStatus = status ? parseApprovalStatus(status) : undefined
+    if (status && !parsedStatus)
+      return res.status(400).json({ message: 'Status inválido. Use: pending, approved ou rejected' })
+
     if (companyName) supplier.companyName = companyName
     if (tradeName) supplier.tradeName = tradeName
     if (contactEmail) supplier.contactEmail = contactEmail
@@ -160,7 +170,7 @@ export class SupplierController {
       supplier.manager = newManager
     }
 
-    if (status && req.user!.role === UserRole.ADMIN) supplier.status = status.toUpperCase() as ApprovalStatus;
+    if (parsedStatus && req.user!.role === UserRole.ADMIN) supplier.status = parsedStatus
 
     await SupplierController.supplierRepository.save(supplier)
     return res.status(204).send()
