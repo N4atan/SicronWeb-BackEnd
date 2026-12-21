@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
 
-import { ApprovalStatus } from "../entities/ApprovalStatus";
+import { ApprovalStatus, parseApprovalStatus } from "../entities/ApprovalStatus";
 import { NGO } from '../entities/NGO'
 import { User, UserRole } from '../entities/User'
 
@@ -60,7 +60,12 @@ export class NGOController {
     if (name) filters.name = String(name)
     if (trade_name) filters.trade_name = String(trade_name)
     if (area) filters.area = String(area)
-    if (status) filters.status = String(status).toUpperCase() as ApprovalStatus
+    if (status) {
+      const parsedStatus = parseApprovalStatus(status)
+      if (!parsedStatus)
+        return res.status(400).json({ message: 'Status inválido. Use: pending, approved ou rejected' })
+      filters.status = parsedStatus
+    }
     if (manager_uuid) filters.manager = { uuid: String(manager_uuid) }
 
     const list = await NGOController.ngoRepository.findAll({
@@ -133,6 +138,11 @@ export class NGOController {
       manager_uuid
     } = req.body
 
+    // Valida antes de alterar qualquer coisa, para não salvar a ONG pela metade.
+    const parsedStatus = status ? parseApprovalStatus(status) : undefined
+    if (status && !parsedStatus)
+      return res.status(400).json({ message: 'Status inválido. Use: pending, approved ou rejected' })
+
     if (name) ngo.name = name
     if (trade_name) ngo.trade_name = trade_name
     if (area) ngo.area = area
@@ -152,8 +162,8 @@ export class NGOController {
       ngo.manager = newManager
     }
 
-    if (status && req.user!.role === UserRole.ADMIN)
-      ngo.status = status.toUpperCase() as ApprovalStatus;
+    if (parsedStatus && req.user!.role === UserRole.ADMIN)
+      ngo.status = parsedStatus
 
     await NGOController.ngoRepository.save(ngo)
     return res.status(204).send()
